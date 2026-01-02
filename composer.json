@@ -1,0 +1,54 @@
+{
+    "name": "syntaxx/phpx-text-editor",
+    "description": "PHPX WYSIWYG text editor — showcase and integration test for the fiber rendering engine",
+    "license": "MIT",
+    "type": "project",
+    "authors": [
+        {
+            "name": "Bohuslav Simek",
+            "email": "bohuslav@simek.si"
+        }
+    ],
+    "require": {
+        "syntaxx/wasm-php-runtime-vrzno": "8.3.0",
+        "syntaxx/phpx-framework": "^0.1.0"
+    },
+    "require-dev": {
+        "syntaxx/phpx-build-tools": "^0.1.0",
+        "syntaxx/webassembly-packer": "^0.1.0",
+        "syntaxx/phpx-compiler": "^0.1.0"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "config": {
+        "bump-after-update": true,
+        "sort-packages": true,
+        "allow-plugins": {
+            "syntaxx/wasm-php-runtime-vrzno": true
+        }
+    },
+    "extra": {
+        "php-wasm": {
+            "target-dir": "build"
+        }
+    },
+    "scripts": {
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "php -S localhost:9911 -t public"
+        ],
+        "wasm:export": "phpx-build export",
+        "wasm:pack": "phpx-build pack",
+        "wasm": "phpx-build build",
+        "wasm:dev": "phpx-build build --dev --create-html-maps",
+        "wasm:watch": [
+            "Composer\\Config::disableProcessTimeout",
+            "phpx-build watch"
+        ]
+    }
+}
