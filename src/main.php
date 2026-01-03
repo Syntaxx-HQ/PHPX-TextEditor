@@ -8,8 +8,14 @@ require_once __DIR__ . "/Components/QuickAccess.php";
 require_once __DIR__ . "/Components/Ribbon.php";
 require_once __DIR__ . "/Components/EditorApp.php";
 
-// Mount the editor into #root, like createRoot(...).render(<EditorApp />).
+// React-style createRoot shim.
+function createRoot($root) {
+    return Runtime::createRoot($root);
+}
+
+// Using VRZNO to access the browser DOM.
 $window = new Vrzno();
 $root = $window->document->getElementById("root");
 
-Runtime::createRoot($root)->render(Component::create("EditorApp", [], []));
+// PHPX equivalent of: createRoot(document.getElementById("root")).render(<EditorApp />);
+createRoot($root)->render(<EditorApp />);
