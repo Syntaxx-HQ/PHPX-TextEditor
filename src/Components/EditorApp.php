@@ -6,36 +6,42 @@ use function Syntaxx\PHPX\Framework\useRef;
 use function Syntaxx\PHPX\Framework\useEffect;
 
 /**
- * The editor application and single source of truth.
+ * WebWord — a Word-style ribbon editor and the integration showcase for the
+ * fiber engine.
  *
- * It deliberately stresses the fiber engine's hardest cases:
- *  - a controlled <input> for the document title (the classic "caret jumps on
- *    every keystroke" bug — now fixed by surgical patching + SelectionManager);
- *  - an uncontrolled contentEditable surface (a host boundary via
- *    dangerouslySetInnerHTML + ref) whose inner DOM the engine never diffs, so
- *    rich-text editing and the caret are left untouched;
- *  - a live word/char counter that re-renders the whole app on EVERY keystroke
- *    yet never disturbs the caret, because the surface's HTML prop is unchanged
- *    while typing and is only rewritten on tab switch;
- *  - keyed document tabs to exercise list reconciliation.
+ * The document page is an uncontrolled contentEditable host boundary: its HTML
+ * is written once (and on New/Load) via dangerouslySetInnerHTML, never on every
+ * keystroke, so the caret is never disturbed while the live word counter and
+ * the rest of the chrome re-render. Toolbar commands run on the live selection
+ * (preserved via onMouseDown preventDefault); font/size selects, which steal
+ * focus, restore a saved range first.
  */
 function EditorApp()
 {
-    [$documents, $setDocuments] = useState([
-        ['id' => 1, 'title' => 'Welcome', 'html' => '<h1>Welcome to PHPX</h1><p>Type here — your caret never jumps.</p>'],
-        ['id' => 2, 'title' => 'Scratch', 'html' => '<p>A second document.</p>'],
-    ]);
-    [$activeId, $setActiveId] = useState(1);
-    [$stats, $setStats] = useState(['words' => 0, 'chars' => 0]);
-    $surfaceRef = useRef(null);
-    $window = new Vrzno();
+    $defaultHtml = '<h1>Welcome to <u>WebWord</u></h1>'
+        . '<p>This is a feature-rich document editor with many capabilities similar to '
+        . 'Microsoft Word. Start typing to create your document.</p>'
+        . '<p><strong>Features include:</strong></p>'
+        . '<ul>'
+        . '<li>Rich text formatting (bold, italic, underline, etc.)</li>'
+        . '<li>Font and size selection</li>'
+        . '<li>Text alignment and indentation</li>'
+        . '<li>Bulleted and numbered lists</li>'
+        . '<li>Tables with full editing capabilities</li>'
+        . '<li>Image insertion</li>'
+        . '</ul>';
 
-    $activeDoc = $documents[0];
-    foreach ($documents as $d) {
-        if ($d['id'] === $activeId) {
-            $activeDoc = $d;
-        }
-    }
+    [$activeTab, $setActiveTab] = useState('Home');
+    [$autoSave, $setAutoSave] = useState(false);
+    [$docName, $setDocName] = useState('Document1');
+    [$fontFamily, $setFontFamily] = useState('Arial');
+    [$fontSize, $setFontSize] = useState('12');
+    [$docHtml, $setDocHtml] = useState($defaultHtml);
+    [$stats, $setStats] = useState(['words' => 0, 'chars' => 0]);
+
+    $surfaceRef = useRef(null);
+    $rangeRef = useRef(null);
+    $window = new Vrzno();
 
     $recomputeStats = function () use ($surfaceRef, $setStats) {
         $node = $surfaceRef->current;
@@ -43,126 +49,131 @@ function EditorApp()
             return;
         }
         $text = trim((string) $node->textContent);
-        $chars = mb_strlen($text);
         $words = $text === '' ? 0 : count(preg_split('/\s+/', $text));
-        $setStats(['words' => $words, 'chars' => $chars]);
+        $setStats(['words' => $words, 'chars' => mb_strlen($text)]);
     };
 
-    // Recompute the counter after mount and whenever the active document changes
-    // (i.e. after its content has been written into the surface).
-    useEffect($recomputeStats, [$activeId]);
+    // Compute the counter after mount and whenever the document is (re)loaded.
+    useEffect($recomputeStats, [$docHtml]);
 
-    $readActiveHtml = function () use ($surfaceRef) {
-        $node = $surfaceRef->current;
-        return $node === null ? null : (string) $node->innerHTML;
+    // Track the live selection inside the page so font/size selects (which steal
+    // focus) can restore it before applying.
+    $saveSel = function () use ($window, $rangeRef) {
+        $sel = $window->getSelection();
+        if ($sel !== null && (int) ($sel->rangeCount ?? 0) > 0) {
+            $rangeRef->current = $sel->getRangeAt(0);
+        }
+    };
+    $restoreSel = function () use ($window, $surfaceRef, $rangeRef) {
+        $s = $surfaceRef->current;
+        if ($s !== null) {
+            $s->focus();
+        }
+        $r = $rangeRef->current;
+        if ($r !== null) {
+            $sel = $window->getSelection();
+            $sel->removeAllRanges();
+            $sel->addRange($r);
+        }
     };
 
-    $handleInput = function ($e) use ($recomputeStats) {
+    $handleInput = function ($e) use ($recomputeStats, $saveSel, $autoSave, $window, $surfaceRef) {
+        $saveSel();
+        $recomputeStats();
+        if ($autoSave) {
+            $s = $surfaceRef->current;
+            if ($s !== null) {
+                $window->localStorage->setItem('webword:doc', (string) $s->innerHTML);
+            }
+        }
+    };
+
+    $actions = [
+        'exec' => function ($cmd, $arg = '') use ($window, $surfaceRef, $recomputeStats) {
+            $s = $surfaceRef->current;
+            if ($s !== null) {
+                $s->focus();
+            }
+            $window->document->execCommand($cmd, false, $arg);
+            $recomputeStats();
+        },
+        'paste' => function () use ($window, $surfaceRef) {
+            $s = $surfaceRef->current;
+            if ($s !== null) {
+                $s->focus();
+            }
+            $window->document->execCommand('paste', false, '');
+        },
+        'save' => function () use ($window, $surfaceRef) {
+            $s = $surfaceRef->current;
+            if ($s !== null) {
+                $window->localStorage->setItem('webword:doc', (string) $s->innerHTML);
+            }
+        },
+        'newDoc' => function () use ($setDocHtml) {
+            $setDocHtml('<p><br></p>');
+        },
+    ];
+
+    $onFont = function ($font) use ($restoreSel, $window, $setFontFamily, $recomputeStats) {
+        $setFontFamily($font);
+        $restoreSel();
+        $window->document->execCommand('fontName', false, $font);
         $recomputeStats();
     };
 
-    $handleTitle = function ($e) use ($activeId, $setDocuments) {
-        $val = (string) $e->target->value;
-        $setDocuments(function ($docs) use ($activeId, $val) {
-            foreach ($docs as &$d) {
-                if ($d['id'] === $activeId) {
-                    $d['title'] = $val;
-                }
+    $onSize = function ($pt) use ($restoreSel, $window, $surfaceRef, $setFontSize, $recomputeStats) {
+        $setFontSize($pt);
+        $restoreSel();
+        // execCommand fontSize only takes 1-7; tag with 7, then rewrite to points.
+        $window->document->execCommand('fontSize', false, '7');
+        $s = $surfaceRef->current;
+        if ($s !== null) {
+            $fonts = $s->querySelectorAll('font[size="7"]');
+            $len = (int) $fonts->length;
+            for ($i = 0; $i < $len; $i++) {
+                $f = $fonts->item($i);
+                $f->removeAttribute('size');
+                $f->style->fontSize = $pt . 'pt';
             }
-            unset($d);
-            return $docs;
-        });
-    };
-
-    $selectTab = function ($id) use ($activeId, $readActiveHtml, $setDocuments, $setActiveId) {
-        if ($id === $activeId) {
-            return;
         }
-        $html = $readActiveHtml();
-        if ($html !== null) {
-            $setDocuments(function ($docs) use ($activeId, $html) {
-                foreach ($docs as &$d) {
-                    if ($d['id'] === $activeId) {
-                        $d['html'] = $html;
-                    }
-                }
-                unset($d);
-                return $docs;
-            });
-        }
-        $setActiveId($id);
-    };
-
-    $addTab = function () use ($documents, $activeId, $readActiveHtml, $setDocuments, $setActiveId) {
-        $html = $readActiveHtml();
-        $ids = array_map(fn($d) => $d['id'], $documents);
-        $newId = (count($ids) > 0 ? max($ids) : 0) + 1;
-        $setDocuments(function ($docs) use ($activeId, $html, $newId) {
-            if ($html !== null) {
-                foreach ($docs as &$d) {
-                    if ($d['id'] === $activeId) {
-                        $d['html'] = $html;
-                    }
-                }
-                unset($d);
-            }
-            $docs[] = ['id' => $newId, 'title' => 'Untitled', 'html' => '<p></p>'];
-            return $docs;
-        });
-        $setActiveId($newId);
-    };
-
-    $closeTab = function ($id) use ($documents, $activeId, $setDocuments, $setActiveId) {
-        if (count($documents) <= 1) {
-            return;
-        }
-        $remaining = array_values(array_filter($documents, fn($d) => $d['id'] !== $id));
-        $setDocuments($remaining);
-        if ($id === $activeId) {
-            $setActiveId($remaining[0]['id']);
-        }
-    };
-
-    $applyFormat = function ($cmd, $arg = '') use ($window, $surfaceRef, $recomputeStats) {
-        $surface = $surfaceRef->current;
-        if ($surface !== null) {
-            $surface->focus();
-        }
-        $window->document->execCommand($cmd, false, $arg);
         $recomputeStats();
     };
 
     return (
-        <div className="editor">
-            <Tabs
-                documents={$documents}
-                activeId={$activeId}
-                onSelect={$selectTab}
-                onClose={$closeTab}
-                onAdd={$addTab}
+        <div className="app">
+            <QuickAccess
+                autoSave={$autoSave}
+                onToggleAutoSave={fn() => $setAutoSave(!$autoSave)}
+                docName={$docName}
+                onRename={$setDocName}
+                actions={$actions}
             />
-            <div className="title-row">
-                <input
-                    className="title-input"
-                    type="text"
-                    value={$activeDoc['title']}
-                    onInput={$handleTitle}
-                    data-testid="title-input"
+            <Ribbon
+                activeTab={$activeTab}
+                onTab={$setActiveTab}
+                actions={$actions}
+                fontFamily={$fontFamily}
+                fontSize={$fontSize}
+                onFont={$onFont}
+                onSize={$onSize}
+            />
+            <div className="doc-area">
+                <div
+                    className="page"
+                    contentEditable="true"
+                    data-testid="surface"
+                    ref={$surfaceRef}
+                    onInput={$handleInput}
+                    onKeyUp={$saveSel}
+                    onMouseUp={$saveSel}
+                    dangerouslySetInnerHTML={['__html' => $docHtml]}
                 />
             </div>
-            <Toolbar onCommand={$applyFormat} />
-            <div
-                className="surface"
-                contentEditable="true"
-                data-testid="surface"
-                ref={$surfaceRef}
-                onInput={$handleInput}
-                dangerouslySetInnerHTML={['__html' => $activeDoc['html']]}
-            />
             <div className="status">
-                <span>Document: {$activeDoc['title']}</span>
+                <span>Page 1 of 1</span>
                 <span className="live" data-testid="stats">
-                    {$stats['words']} words · {$stats['chars']} chars
+                    {$stats['words']} words · {$stats['chars']} characters
                 </span>
             </div>
         </div>
