@@ -1,0 +1,7 @@
+/vendor/
+node_modules
+/public/build/
+/build/
+/test-results/
+/playwright-report/
+composer.lock

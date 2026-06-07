@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>PHPX WYSIWYG Editor</title>
+        <link rel="stylesheet" href="css/style.css">
+    </head>
+    <body>
+        <div id="root">
+            <div class="boot">Loading the PHPX editor (PHP + WebAssembly)…</div>
+        </div>
+        <script type="module">
+            import php from "./build/php-vrzno-web.mjs";
+            document.addEventListener('DOMContentLoaded', async () => {
+                const { ccall } = await php({});
+                ccall('phpw_with_args_keepalive', 'string', [
+                    'string', 'string', 'string'
+                ], ['/app/bootstrap.php']);
+                window.php = php;
+            });
+        </script>
+    </body>
+</html>
