@@ -6,6 +6,8 @@ the nodes that changed, so the editing caret and input focus survive re-renders 
 the thing a full innerHTML-replacement runtime cannot do. The UI is mounted with a
 React-like `createRoot()` / `render(<EditorApp />)` entry point.
 
+![WebWord — a Word-style WYSIWYG editor running in the browser as PHPX compiled to WebAssembly](docs/screenshot.png)
+
 ## Features
 
 - **Rich-text editing** — a `contentEditable` surface with live formatting.
@@ -14,13 +16,11 @@ React-like `createRoot()` / `render(<EditorApp />)` entry point.
   swaps the controls.
 - **Bold and inline formatting** applied to the current selection.
 - **AutoSave toggle** — stateful control demonstrating hooks.
-- **Focus & caret retention** — powered by the fiber engine's surgical DOM
-  patching; typing never loses focus on a state update.
 - **React-like mounting** — `Runtime::createRoot($root)->render(<EditorApp />)`.
 
 ## Prerequisites
 
-- PHP 8.3 or higher
+- PHP 8.4 or higher
 - Composer
 - Node.js (for the Playwright test suite)
 - A modern browser with WebAssembly support
