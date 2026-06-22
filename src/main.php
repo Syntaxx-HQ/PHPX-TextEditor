@@ -1,5 +1,6 @@
 <?php
 
+use Syntaxx\PHPX\Framework\Browser;
 use Syntaxx\PHPX\Framework\Component;
 use Syntaxx\PHPX\Framework\Runtime;
 
@@ -13,9 +14,8 @@ function createRoot($root) {
     return Runtime::createRoot($root);
 }
 
-// Using VRZNO to access the browser DOM.
-$window = new Vrzno();
-$root = $window->document->getElementById("root");
+// Access the browser DOM via the framework's Browser seam (no direct Vrzno).
+$root = Browser::document()->getElementById("root");
 
 // PHPX equivalent of: createRoot(document.getElementById("root")).render(<EditorApp />);
 createRoot($root)->render(<EditorApp />);
