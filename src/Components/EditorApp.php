@@ -1,5 +1,6 @@
 <?php
 
+use Syntaxx\PHPX\Framework\Browser;
 use Syntaxx\PHPX\Framework\Component;
 use function Syntaxx\PHPX\Framework\useState;
 use function Syntaxx\PHPX\Framework\useRef;
@@ -41,7 +42,7 @@ function EditorApp()
 
     $surfaceRef = useRef(null);
     $rangeRef = useRef(null);
-    $window = new Vrzno();
+    $window = Browser::window();
 
     $recomputeStats = function () use ($surfaceRef, $setStats) {
         $node = $surfaceRef->current;

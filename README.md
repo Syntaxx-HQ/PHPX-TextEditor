@@ -1,10 +1,9 @@
 # PHPX Text Editor
 
 A Word-style WYSIWYG text editor built entirely with PHPX, running in the browser
-as WebAssembly. It showcases the PHPX fiber reconciler: state updates patch only
-the nodes that changed, so the editing caret and input focus survive re-renders —
-the thing a full innerHTML-replacement runtime cannot do. The UI is mounted with a
-React-like `createRoot()` / `render(<EditorApp />)` entry point.
+as WebAssembly.
+
+![WebWord — a Word-style WYSIWYG editor running in the browser as PHPX compiled to WebAssembly](docs/screenshot.png)
 
 ## Features
 
@@ -14,13 +13,11 @@ React-like `createRoot()` / `render(<EditorApp />)` entry point.
   swaps the controls.
 - **Bold and inline formatting** applied to the current selection.
 - **AutoSave toggle** — stateful control demonstrating hooks.
-- **Focus & caret retention** — powered by the fiber engine's surgical DOM
-  patching; typing never loses focus on a state update.
 - **React-like mounting** — `Runtime::createRoot($root)->render(<EditorApp />)`.
 
 ## Prerequisites
 
-- PHP 8.3 or higher
+- PHP 8.4 or higher
 - Composer
 - Node.js (for the Playwright test suite)
 - A modern browser with WebAssembly support
@@ -89,8 +86,8 @@ PHPX-TextEditor/
    WebAssembly data bundle.
 2. The browser boots the PHP-WASM runtime; main.php mounts the editor with
    createRoot(#root)->render(<EditorApp />).
-3. User interactions update component state via hooks; the fiber reconciler
-   diffs the tree and patches only the affected DOM nodes — so the
+3. User interactions update component state via hooks; the reconciler
+   diffs the tree and patches only the affected DOM nodes - so the
    contentEditable selection and caret are preserved across re-renders.
 4. DOM access (selection, formatting) goes through the Vrzno JavaScript bridge.
 ```
